@@ -100,15 +100,14 @@ final class Probe: XCTestCase {
         let demo = Demo("3-cancel")
         guard demo.tap("KNET") else { return }
         guard demo.knetPage() != nil else { return }
-        // KNET's page has a Cancel button of its own, lower down: the sheet's is the top one.
-        let cancels = demo.app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label == %@", "Cancel")).allElementsBoundByIndex
-        guard let top = cancels.min(by: { $0.frame.minY < $1.frame.minY }) else {
-            XCTFail("no Cancel in the sheet")
-            demo.dump("no-cancel")
+        // KNET's page has a Cancel button of its own inside the web view: the sheet's
+        // comes first in the tree.
+        let cancel = demo.app.buttons["Cancel"].firstMatch
+        guard cancel.waitForExistence(timeout: 10) else {
+            demo.fail("no Cancel in the sheet", "no-cancel")
             return
         }
-        top.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        cancel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         demo.pause(1)
         demo.shot("after-cancel")
         _ = demo.result("canceled", expecting: "Canceled")
@@ -145,7 +144,7 @@ final class Probe: XCTestCase {
 @MainActor
 final class Demo {
     let app = XCUIApplication(bundleIdentifier: "com.hesabe.hesabeExample")
-    private let name: String
+    let name: String
     private var count = 0
 
     init(_ name: String) {
@@ -214,16 +213,26 @@ final class Demo {
     /// KNET's page, once its three fields are there.
     func knetPage() -> XCUIElement? {
         let web = app.webViews.firstMatch
-        guard web.textFields.firstMatch.waitForExistence(timeout: 90) else {
-            XCTFail("the KNET page did not open")
-            shot("no-page")
-            dump("no-page")
+        let started = Date()
+        guard web.textFields.firstMatch.waitForExistence(timeout: 150) else {
+            fail("the KNET page did not open in 150 s", "no-page")
             return nil
         }
+        print("SHOT timing: KNET page after \(Int(Date().timeIntervalSince(started))) s")
         pause(2)
         shot("page")
         dump("page")
         return web
+    }
+
+    /// Saves the screen and the tree, stops the app, then fails the test. The failure
+    /// triage snapshots the app, and a stopped app answers at once.
+    func fail(_ message: String, _ label: String) {
+        print("SHOT FAIL \(name): \(message)")
+        shot(label)
+        dump(label)
+        app.terminate()
+        XCTFail(message)
     }
 
     func type(_ text: String, into field: XCUIElement, _ what: String) {

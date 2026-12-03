@@ -34,6 +34,11 @@ jobs:
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl ui "$UDID" appearance light
+          # WebKit's processes start for the first time here, not under the first payment.
+          xcrun simctl openurl "$UDID" https://example.com
+          sleep 60
+          xcrun simctl io "$UDID" screenshot probe-ios/warm-up.png || true
+          xcrun simctl terminate "$UDID" com.apple.mobilesafari || true
           xcrun simctl install "$UDID" example/build/ios/iphonesimulator/Runner.app
       - name: Generate the UI test project
         run: |
@@ -48,6 +53,8 @@ jobs:
             -derivedDataPath build/probe > probe-ios/out/xcodebuild.log 2>&1 || echo "xcodebuild test exit: $?"
           grep -E "SHOT|Test Case|error:|\*\* TEST|XCTAssert|failed" probe-ios/out/xcodebuild.log | cut -c1-300 | tail -150
           cp -R "$HOME/hesabe-shots/." probe-ios/out/ 2>/dev/null || true
+          cp probe-ios/warm-up.png probe-ios/out/ 2>/dev/null || true
+          xcrun simctl spawn "$UDID" log show --last 40m --style compact             --predicate 'process == "Runner" AND (eventMessage CONTAINS[c] "webkit" OR eventMessage CONTAINS[c] "error" OR eventMessage CONTAINS[c] "flutter")'             2>/dev/null | cut -c1-400 | tail -3000 > probe-ios/out/runner.log || true
           ls -la probe-ios/out
       - uses: actions/upload-artifact@v4
         if: always()
