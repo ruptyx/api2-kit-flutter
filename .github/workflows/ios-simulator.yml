@@ -68,12 +68,19 @@ jobs:
             > probe-ios/out/webkit-log.txt 2>/dev/null &
           sleep 3
           date -u +"tests start %H:%M:%S" | tee -a probe-ios/out/reach.txt
-          TEST_RUNNER_SHOTS_DIR="$PWD/probe-ios/out" xcodebuild test \
-            -project probe-ios/Probe.xcodeproj -scheme Probe \
-            -destination "platform=iOS Simulator,id=$UDID" \
-            -only-testing:ProbeUITests/Probe/test1KNET \
-            -retry-tests-on-failure -test-iterations 3 \
-            -derivedDataPath build/probe > probe-ios/out/xcodebuild.log 2>&1 || echo "xcodebuild test exit: $?"
+          # The simulator sometimes refuses to launch the test runner. No test has run
+          # then, so the same simulator is asked again.
+          for launch in 1 2 3; do
+            TEST_RUNNER_SHOTS_DIR="$PWD/probe-ios/out" xcodebuild test \
+              -project probe-ios/Probe.xcodeproj -scheme Probe \
+              -destination "platform=iOS Simulator,id=$UDID" \
+              -only-testing:ProbeUITests/Probe/test1KNET \
+              -retry-tests-on-failure -test-iterations 3 \
+              -derivedDataPath build/probe > probe-ios/out/xcodebuild.log 2>&1 || echo "xcodebuild test exit: $?"
+            if grep -q "Test Case" probe-ios/out/xcodebuild.log; then break; fi
+            echo "launch $launch ran no test" | tee -a probe-ios/out/reach.txt
+            sleep 45
+          done
           date -u +"tests end %H:%M:%S" | tee -a probe-ios/out/reach.txt
           grep -E "SHOT|Test Case|error:|\*\* TEST|XCTAssert|failed" probe-ios/out/xcodebuild.log | cut -c1-300 | tail -150
           cp -R "$HOME/hesabe-shots/." probe-ios/out/ 2>/dev/null || true
