@@ -240,9 +240,25 @@ final class Demo {
             XCTFail("no field: \(what)")
             return
         }
-        field.tap()
-        pause(1)
-        field.typeText(text)
+        // On a slow simulator the keys can arrive after the focus has moved on, so the
+        // field is read back, and typed again when the digits are not all there.
+        let wanted = text.filter(\.isNumber)
+        for attempt in 1...4 {
+            field.tap()
+            _ = app.keyboards.firstMatch.waitForExistence(timeout: 20)
+            pause(attempt == 1 ? 2 : 5)
+            let before = (field.value as? String) ?? ""
+            if !before.filter(\.isNumber).isEmpty {
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: before.count + 2))
+                pause(1)
+            }
+            field.typeText(text)
+            pause(3)
+            let after = ((field.value as? String) ?? "").filter(\.isNumber)
+            print("SHOT typing \(what): attempt \(attempt), \(after.count) of \(wanted.count) digits, match \(after == wanted)")
+            if after == wanted, !wanted.isEmpty || !((field.value as? String) ?? "").isEmpty { return }
+        }
+        XCTFail("could not type: \(what)")
     }
 
     func field(in web: XCUIElement, _ label: String) -> XCUIElement {

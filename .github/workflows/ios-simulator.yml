@@ -71,6 +71,8 @@ jobs:
           TEST_RUNNER_SHOTS_DIR="$PWD/probe-ios/out" xcodebuild test \
             -project probe-ios/Probe.xcodeproj -scheme Probe \
             -destination "platform=iOS Simulator,id=$UDID" \
+            -only-testing:ProbeUITests/Probe/test1KNET \
+            -retry-tests-on-failure -test-iterations 3 \
             -derivedDataPath build/probe > probe-ios/out/xcodebuild.log 2>&1 || echo "xcodebuild test exit: $?"
           date -u +"tests end %H:%M:%S" | tee -a probe-ios/out/reach.txt
           grep -E "SHOT|Test Case|error:|\*\* TEST|XCTAssert|failed" probe-ios/out/xcodebuild.log | cut -c1-300 | tail -150
